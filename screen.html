@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMM 录屏</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --shell:#B3AFA4;--shell-hi:#D6D2C6;--shell-lo:#8E8B82;
+    --groove:#5E5B54;--edge:#6F6C64;--rule:#8C8981;
+    --ink:#2B2A25;--ink-soft:#5C594F;--ink-dim:#7A7770;
+    --lcd:#0F120D;--lcd2:#171B14;--osd:#E4EDD8;--osd-dim:#8FA07F;
+    --stamp:#FF8A1E;--rec:#D8342A;
+    --r:3px;--r-lg:7px;
+    --fs-xs:10.5px;--fs-sm:11.5px;--fs:12.5px;--fs-md:13px;
+    --lcdfont:"VT323",monospace;
+    --plate:"Silkscreen","VT323",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{min-height:100%;background:#A29E94}
+  body{min-height:100vh}
+  body{
+    color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;
+    background:
+      repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,rgba(0,0,0,.045) 1px 3px),
+      radial-gradient(120% 80% at 50% -10%,#C6C2B6 0%,var(--shell) 45%,#97948B 100%);
+    background-attachment:fixed;
+  }
+  .wrap{max-width:1680px;margin:0 auto;padding:0 16px 24px;min-height:100%;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:14px 2px 12px;border-bottom:1px solid var(--rule)}
+  header .mark{font-family:var(--plate);font-size:15px;letter-spacing:.3em}
+  header .tag{font-family:var(--plate);font-size:11px;letter-spacing:.2em;color:var(--ink-soft);
+    border:1px solid var(--edge);border-radius:var(--r);padding:1px 7px}
+  header .date{margin-left:auto;font-family:var(--lcdfont);font-size:18px;color:var(--ink-soft)}
+  .layout{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding-top:14px;min-height:0}
+  @media(max-width:1060px){.layout{grid-template-columns:1fr}}
+
+  .panel{background:linear-gradient(180deg,#BEBAAF,#A8A49A);border:1px solid var(--edge);border-radius:var(--r-lg);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 4px 12px rgba(0,0,0,.14)}
+  main.panel{padding:12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+  .stage{position:relative;flex:1;min-height:420px;background:var(--lcd);border-radius:var(--r);overflow:hidden;
+    box-shadow:inset 0 0 0 1px #000,inset 0 2px 14px rgba(0,0,0,.8)}
+  .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--lcd)}
+  .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    color:var(--osd-dim);text-align:center;padding:30px}
+  .empty .big{font-family:var(--lcdfont);font-size:54px;color:var(--osd);letter-spacing:.1em;line-height:1}
+  .empty p{max-width:460px;font-size:var(--fs-md)}
+  .ov{position:absolute;inset:0;touch-action:none;cursor:crosshair;display:none}
+  .ov.on{display:block}
+  .ov.locked{cursor:default}
+  .ov .mask{position:absolute;background:rgba(0,0,0,.58);pointer-events:none}
+  .ov .box{position:absolute;border:2px solid var(--stamp);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 14px rgba(255,138,30,.35);cursor:move}
+  .ov.locked .box{cursor:default;border-style:solid}
+  .ov .box .grid{position:absolute;inset:0;pointer-events:none;opacity:.35;
+    background:
+      linear-gradient(90deg,transparent calc(33.33% - .5px),rgba(255,255,255,.7) calc(33.33% - .5px),rgba(255,255,255,.7) calc(33.33% + .5px),transparent calc(33.33% + .5px),
+        transparent calc(66.66% - .5px),rgba(255,255,255,.7) calc(66.66% - .5px),rgba(255,255,255,.7) calc(66.66% + .5px),transparent calc(66.66% + .5px)),
+      linear-gradient(0deg,transparent calc(33.33% - .5px),rgba(255,255,255,.7) calc(33.33% - .5px),rgba(255,255,255,.7) calc(33.33% + .5px),transparent calc(33.33% + .5px),
+        transparent calc(66.66% - .5px),rgba(255,255,255,.7) calc(66.66% - .5px),rgba(255,255,255,.7) calc(66.66% + .5px),transparent calc(66.66% + .5px))}
+  .ov.locked .box .grid,.ov.locked .h{display:none}
+  .ov .h{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;background:var(--stamp);border:2px solid #FFF0E0;border-radius:2px}
+  .ov .h[data-h=nw],.ov .h[data-h=se]{cursor:nwse-resize}
+  .ov .h[data-h=ne],.ov .h[data-h=sw]{cursor:nesw-resize}
+  .ov .h[data-h=n],.ov .h[data-h=s]{cursor:ns-resize}
+  .ov .h[data-h=e],.ov .h[data-h=w]{cursor:ew-resize}
+  .ov .lbl{position:absolute;transform:translateY(-100%);margin-top:-6px;font-family:var(--lcdfont);font-size:17px;line-height:1;
+    color:#1A1A14;background:var(--stamp);padding:3px 6px 2px;border-radius:2px;white-space:nowrap;pointer-events:none}
+  .osd{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:8px;font-family:var(--lcdfont);font-size:22px;
+    color:var(--osd);text-shadow:0 1px 3px #000;pointer-events:none;z-index:3}
+  .osd .dot{width:11px;height:11px;border-radius:50%;background:#4A5244}
+  .osd.rec .dot{background:var(--rec);box-shadow:0 0 8px var(--rec);animation:bl 1s steps(2) infinite}
+  @keyframes bl{50%{opacity:.25}}
+  .countdown{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:5;pointer-events:none;
+    font-family:var(--lcdfont);font-size:min(22vw,220px);line-height:1;color:var(--stamp);
+    text-shadow:0 0 30px rgba(255,138,30,.6);background:rgba(15,18,13,.35)}
+  .countdown.on{display:flex}
+  .countdown b{font-weight:400;animation:cdpop .9s ease-out both}
+  @keyframes cdpop{0%{transform:scale(1.7);opacity:0}25%{opacity:1}100%{transform:scale(.92);opacity:.9}}
+
+  .deck{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .readout{font-family:var(--lcdfont);font-size:22px;background:var(--lcd);color:var(--osd);border-radius:var(--r);
+    padding:4px 12px;box-shadow:inset 0 0 0 1px #000;min-width:250px;display:flex;gap:14px}
+  .readout span:last-child{color:var(--osd-dim)}
+
+  button.key{font-family:var(--sans);color:var(--ink);cursor:pointer;font-size:var(--fs-md);padding:9px 13px;
+    background:linear-gradient(180deg,var(--shell-hi),#ADA9A0);border:1px solid #6B6860;border-radius:var(--r);
+    box-shadow:0 3px 0 #6B6860,inset 0 1px 0 rgba(255,255,255,.65);transition:background .1s,transform .06s,box-shadow .06s}
+  button.key:hover:not(:disabled){background:linear-gradient(180deg,#E4E0D4,#B6B2A8)}
+  button.key:active:not(:disabled){transform:translateY(3px);box-shadow:0 0 0 #6B6860,inset 0 1px 3px rgba(0,0,0,.3)}
+  button.key:disabled{opacity:.45;cursor:default}
+  button.key .en{font-family:var(--plate);font-size:9px;letter-spacing:.15em;margin-right:7px;opacity:.75}
+  button.record{min-width:200px;font-size:15px;color:#fff;background:linear-gradient(180deg,#F0574B,#C42A20);border-color:#7E1A13;
+    box-shadow:0 3px 0 #7E1A13,inset 0 1px 0 rgba(255,255,255,.35)}
+  button.record:hover:not(:disabled){background:linear-gradient(180deg,#F66A5F,#CF342A)}
+  button.record.armed{background:linear-gradient(180deg,#E4EDD8,#B8C4A8);color:var(--ink);border-color:#556049;box-shadow:0 3px 0 #556049}
+
+  aside.panel{display:flex;flex-direction:column;overflow:auto;max-height:calc(100vh - 80px)}
+  @media(max-width:1060px){aside.panel{max-height:none}}
+  .step{padding:12px 14px;border-bottom:1px solid var(--rule)}
+  .step:last-child{border-bottom:0}
+  .step h3{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-md);font-weight:600;margin-bottom:8px}
+  .step h3 i{font-style:normal;font-family:var(--plate);font-size:10px;letter-spacing:.12em;color:#1A1A14;background:var(--stamp);
+    border-radius:2px;padding:1px 6px}
+  .step.dim h3 i{background:var(--ink-dim);color:#EEE}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .row:first-of-type{margin-top:0}
+  .rl{font-size:var(--fs-sm);color:var(--ink-soft);min-width:58px}
+  .seg{display:inline-flex;padding:2px;gap:2px;flex-wrap:wrap;background:linear-gradient(180deg,#8E8A81,#9F9B91);
+    border:1px solid var(--groove);border-radius:var(--r);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+  .seg button{font-family:var(--sans);font-size:var(--fs);padding:4px 9px;border:0;border-radius:2px;cursor:pointer;
+    background:transparent;color:#2F2D28}
+  .seg button:hover{background:rgba(255,255,255,.18)}
+  .seg button[aria-pressed="true"]{background:linear-gradient(180deg,#5C5A52,#46443E);color:#F0ECE0;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+  .seg button:disabled{opacity:.4;cursor:default}
+  .desc{font-size:var(--fs-sm);color:var(--ink-soft);line-height:1.65;margin-top:7px}
+  .desc b{color:var(--ink);font-weight:600}
+  .field{flex:1;min-width:0;font-family:var(--sans);font-size:var(--fs-md);padding:7px 9px;border:1px solid var(--edge);
+    border-radius:var(--r);background:#E8E4D8;color:var(--ink)}
+  .ext{font-family:var(--lcdfont);font-size:18px;color:var(--ink-soft)}
+  .lcdline{margin-top:8px;font-family:var(--lcdfont);font-size:18px;line-height:1.2;color:var(--osd);background:var(--lcd);
+    border-radius:var(--r);padding:6px 9px;box-shadow:inset 0 0 0 1px #000;word-break:break-all}
+  .lcdline small{display:block;font-family:var(--sans);font-size:11px;color:var(--osd-dim);margin-top:2px}
+  .chk{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs);cursor:pointer}
+  .warn{margin:10px 14px 0;padding:8px 10px;border-radius:var(--r);background:#3A2A18;color:#FFD9A8;font-size:var(--fs-sm);line-height:1.6}
+  .warn[hidden]{display:none}
+  .done{padding:8px 0;border-top:1px dashed var(--rule)}
+  .done:first-child{border-top:0}
+  .done .nm{font-size:var(--fs-md);font-weight:600;word-break:break-all}
+  .done .mt{font-family:var(--lcdfont);font-size:16px;color:var(--ink-soft)}
+  .done .bt{display:flex;gap:6px;margin-top:5px}
+  .done .bt button{font-size:var(--fs);padding:5px 9px}
+  .done video{display:block;width:100%;margin-top:6px;background:#000;border-radius:var(--r);max-height:220px}
+  kbd{font-family:var(--lcdfont);font-size:15px;background:#E8E4D8;border:1px solid var(--edge);border-radius:2px;padding:0 5px}
+  .appnav{display:inline-flex;gap:2px;padding:2px;background:linear-gradient(180deg,#8E8A81,#9F9B91);
+    border:1px solid var(--groove);border-radius:var(--r);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+  .appnav a{font-size:var(--fs);padding:3px 10px;border-radius:2px;color:#2F2D28;text-decoration:none;line-height:1.6}
+  .appnav a:hover{background:rgba(255,255,255,.18)}
+  .appnav a[aria-current=page]{background:linear-gradient(180deg,#5C5A52,#46443E);color:#F0ECE0;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="mark">MMM</span>
+    <nav class="appnav"><a href="index.html">首页</a><a href="studio.html">口播工作台</a><a href="screen.html" aria-current="page">独立录屏</a><a href="editor.html">剪辑合成</a></nav>
+    <span style="font-size:var(--fs-md);color:var(--ink-soft)">专门录软件操作，只录你框出来的那块</span>
+    <span class="date" id="today"></span>
+  </header>
+
+  <div class="layout">
+    <main class="panel">
+      <div class="stage" id="stage">
+        <video id="pv" playsinline muted></video>
+        <div class="empty" id="empty">
+          <div class="big">NO SIGNAL</div>
+          <p>先在右边第 1 步选要录的画面。选好后，在这里拖一个框，就只录框里的部分。</p>
+        </div>
+        <div class="ov" id="ov">
+          <div class="mask" id="mT"></div><div class="mask" id="mB"></div><div class="mask" id="mL"></div><div class="mask" id="mR"></div>
+          <div class="box" id="box"><div class="grid"></div></div>
+          <div class="h" data-h="nw"></div><div class="h" data-h="n"></div><div class="h" data-h="ne"></div><div class="h" data-h="e"></div>
+          <div class="h" data-h="se"></div><div class="h" data-h="s"></div><div class="h" data-h="sw"></div><div class="h" data-h="w"></div>
+          <div class="lbl" id="lbl"></div>
+        </div>
+        <div class="osd" id="osd"><span class="dot"></span><span id="osdWord">STBY</span></div>
+        <div class="countdown" id="cd"></div>
+      </div>
+      <div class="deck">
+        <button class="key record" id="btnRec" disabled><span class="en">REC</span>开始录制</button>
+        <button class="key" id="btnPause" disabled><span class="en">PAUSE</span>暂停</button>
+        <div class="readout"><span id="tm">0:00:00</span><span id="sz">0.0 MB</span></div>
+        <span class="desc" style="margin:0">快捷键：<kbd>空格</kbd> 开始 / 结束，<kbd>P</kbd> 暂停。</span>
+      </div>
+    </main>
+
+    <aside class="panel">
+      <div class="warn" id="warn" hidden></div>
+
+      <section class="step" id="st1">
+        <h3><i>1</i>选择要录的画面</h3>
+        <div class="row"><span class="rl">优先显示</span>
+          <div class="seg" id="segSurf">
+            <button data-v="window" aria-pressed="true">应用窗口</button>
+            <button data-v="monitor">整个屏幕</button>
+            <button data-v="browser">浏览器标签页</button>
+          </div>
+        </div>
+        <div class="row"><span class="rl">声音</span>
+          <div class="seg" id="segAudio">
+            <button data-v="none">不录声音</button>
+            <button data-v="mic" aria-pressed="true">麦克风</button>
+            <button data-v="sys">系统声音</button>
+            <button data-v="both">都录</button>
+          </div>
+        </div>
+        <div class="row"><button class="key" id="btnPick">选择画面…</button></div>
+        <p class="desc" id="srcInfo">浏览器会弹出共享窗口，在里面选具体的软件窗口、屏幕或标签页。录系统声音时，记得在弹窗里勾上「同时共享音频」。</p>
+      </section>
+
+      <section class="step dim" id="st2">
+        <h3><i>2</i>框选录制范围</h3>
+        <div class="row"><span class="rl">比例</span>
+          <div class="seg" id="segRatio">
+            <button data-v="0" aria-pressed="true">自由</button>
+            <button data-v="1.7778">16:9</button>
+            <button data-v="1.3333">4:3</button>
+            <button data-v="1">1:1</button>
+            <button data-v="0.5625">9:16</button>
+          </div>
+        </div>
+        <div class="row">
+          <button class="key" id="btnFull">录整个画面</button>
+        </div>
+        <div class="lcdline" id="regionInfo">还没有画面<small>在左边画面上拖动就能框选；拖框内部移动，拖边角调整大小。</small></div>
+      </section>
+
+      <section class="step dim" id="st3">
+        <h3><i>3</i>清晰度和文件大小</h3>
+        <div class="row"><span class="rl">画质</span>
+          <div class="seg" id="segQ">
+            <button data-v="hi">高清</button>
+            <button data-v="std" aria-pressed="true">标准</button>
+            <button data-v="lo">省空间</button>
+          </div>
+        </div>
+        <div class="row"><span class="rl">最大尺寸</span>
+          <div class="seg" id="segRes">
+            <button data-v="0">原始</button>
+            <button data-v="1080" aria-pressed="true">1080p</button>
+            <button data-v="720">720p</button>
+          </div>
+        </div>
+        <div class="row"><span class="rl">帧率</span>
+          <div class="seg" id="segFps">
+            <button data-v="15">15</button>
+            <button data-v="30" aria-pressed="true">30</button>
+            <button data-v="60">60</button>
+          </div>
+        </div>
+        <div class="row"><span class="rl">格式</span>
+          <div class="seg" id="segFmt">
+            <button data-v="mp4" aria-pressed="true">MP4</button>
+            <button data-v="webm">WebM</button>
+          </div>
+        </div>
+        <div class="lcdline" id="estInfo">—</div>
+        <p class="desc">软件操作推荐「标准 · 1080p · 30 帧 · MP4」：文字清楚，文件不大，哪里都能播。画面不动的时候浏览器几乎不产生数据，所以实际文件通常比估算小很多。</p>
+      </section>
+
+      <section class="step dim" id="st4">
+        <h3><i>4</i>保存位置和文件名</h3>
+        <div class="row"><input class="field" id="fname" spellcheck="false"><span class="ext" id="fext">.mp4</span></div>
+        <div class="row">
+          <button class="key" id="btnDir">选择保存文件夹…</button>
+        </div>
+        <div class="lcdline" id="saveInfo">—</div>
+      </section>
+
+      <section class="step dim" id="st5">
+        <h3><i>5</i>录制</h3>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="optCd" checked> 3 秒倒计时</label>
+          <label class="chk"><input type="checkbox" id="optPip" checked> 悬浮控制条</label>
+        </div>
+        <p class="desc">开始后会弹出一个置顶的小控制条（新版 Chrome / Edge），切到要录的软件里也能暂停和结束。共享整个屏幕时它也会被录进去，可以把它拖到框选范围外面。范围在录制中锁定；在浏览器顶部点「停止共享」也会结束并保存。</p>
+        <div id="doneList"></div>
+        <p class="desc">录完想拼成完整视频：打开 <a href="editor.html">剪辑合成</a>，把这里录的文件和口播工作台存下的片段一起导入，排顺序、剪头尾、加片头、合成。</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function two(n){ return String(n).padStart(2,"0"); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function even(v){ v = Math.round(v); return v - (v % 2); }
+  function fmt(ms){ var s = Math.floor(ms/1000); return Math.floor(s/3600) + ":" + two(Math.floor(s/60)%60) + ":" + two(s%60); }
+  function mb(b){ return (b/1048576).toFixed(b < 10*1048576 ? 1 : 0) + " MB"; }
+  var d0 = new Date();
+  $("today").textContent = d0.getFullYear() + "." + two(d0.getMonth()+1) + "." + two(d0.getDate());
+
+  var MP4 = ["video/mp4;codecs=avc1.64002a,mp4a.40.2","video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4;codecs=avc1.4d002a,mp4a.40.2","video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+             "video/mp4;codecs=avc1.64002a,opus","video/mp4;codecs=avc1.640028,opus","video/mp4;codecs=avc1.42E01E,opus","video/mp4;codecs=avc1.64002a","video/mp4"];
+  var WEBM = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+  var pv = $("pv"), stage = $("stage"), ov = $("ov"), box = $("box"), lbl = $("lbl");
+  var S = {
+    surf:"window", audio:"mic", ratio:0, q:"std", res:1080, fps:30, fmt:"mp4",
+    disp:null, mic:null, sel:{ x:0, y:0, w:1, h:1 },
+    dir:null, autoName:"", recording:false, paused:false, rec:null, writable:null, chain:null,
+    bytes:0, chunks:[], t0:0, acc:0, tick:0, cleanup:[], done:[], fileName:""
+  };
+
+  function warn(msg){ var w = $("warn"); w.textContent = msg || ""; w.hidden = !msg; }
+
+  /* ---------- 设置记忆 ---------- */
+  var KEY = "mmm-screenrec";
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    ["surf","audio","ratio","q","res","fps","fmt"].forEach(function(k){ if (saved[k] !== undefined) S[k] = saved[k]; });
+    if (saved.cd === false) $("optCd").checked = false;
+    if (saved.pip === false) $("optPip").checked = false;
+  } catch(e){}
+  function persist(){
+    try { localStorage.setItem(KEY, JSON.stringify({ surf:S.surf, audio:S.audio, ratio:S.ratio, q:S.q, res:S.res, fps:S.fps, fmt:S.fmt,
+      cd:$("optCd").checked, pip:$("optPip").checked })); } catch(e){}
+  }
+  $("optCd").onchange = persist; $("optPip").onchange = persist;
+
+  function bindSeg(id, key, parse, after){
+    var el = $(id);
+    function sync(){ el.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", parse(b.dataset.v) === S[key]); }); }
+    el.querySelectorAll("button").forEach(function(b){
+      b.onclick = function(){ if (S.recording) return; S[key] = parse(b.dataset.v); sync(); persist(); if (after) after(); };
+    });
+    sync();
+    return sync;
+  }
+  var str = function(v){ return v; }, num = function(v){ return parseFloat(v); };
+  bindSeg("segSurf", "surf", str);
+  bindSeg("segAudio", "audio", str, function(){ if (S.disp) srcInfo(); });
+  bindSeg("segRatio", "ratio", num, function(){ applyRatio(); });
+  bindSeg("segQ", "q", str, refreshEst);
+  bindSeg("segRes", "res", num, refreshEst);
+  bindSeg("segFps", "fps", num, function(){
+    refreshEst();
+    var tr = S.disp && S.disp.getVideoTracks()[0];
+    if (tr) tr.applyConstraints({ frameRate:{ ideal:S.fps, max:S.fps } }).catch(function(){});
+  });
+  bindSeg("segFmt", "fmt", str, function(){ refreshEst(); refreshSave(); });
+
+  /* ---------- 1. 选画面 ---------- */
+  $("btnPick").onclick = pick;
+  function stopSource(){
+    if (S.disp){ S.disp.getTracks().forEach(function(t){ t.stop(); }); S.disp = null; }
+    if (S.mic){ S.mic.getTracks().forEach(function(t){ t.stop(); }); S.mic = null; }
+    pv.srcObject = null;
+  }
+  function pick(){
+    if (S.recording) return;
+    warn("");
+    var wantSys = S.audio === "sys" || S.audio === "both";
+    var opts = {
+      video:{ displaySurface:S.surf, frameRate:{ ideal:S.fps, max:S.fps } },
+      audio:wantSys,
+      selfBrowserSurface:"exclude", surfaceSwitching:"include",
+      systemAudio: wantSys ? "include" : "exclude", monitorTypeSurfaces:"include"
+    };
+    var p;
+    try { p = navigator.mediaDevices.getDisplayMedia(opts); }
+    catch(e){ warn("这个浏览器不支持录屏。请用新版 Chrome 或 Edge 打开这个文件。"); return; }
+    p.then(function(stream){
+      stopSource();
+      S.disp = stream;
+      pv.srcObject = stream;
+      pv.play().catch(function(){});
+      var tr = stream.getVideoTracks()[0];
+      tr.addEventListener("ended", function(){
+        if (S.disp !== stream) return;
+        if (S.recording) stopRec();
+        S.disp = null; pv.srcObject = null;
+        $("empty").style.display = "flex"; ov.classList.remove("on");
+        $("btnRec").disabled = true;
+        $("srcInfo").textContent = "共享已经停止。要继续录，重新点「选择画面…」。";
+        setSteps();
+      });
+      if ("contentHint" in tr) tr.contentHint = "detail";
+      $("empty").style.display = "none";
+      S.sel = { x:0, y:0, w:1, h:1 };
+      pv.onloadedmetadata = function(){ applyRatio(); layoutOv(); refreshRegion(); };
+      ov.classList.add("on");
+      $("btnPick").textContent = "换一个画面…";
+      $("btnRec").disabled = false;
+      srcInfo(); setSteps(); refreshSave();
+    }).catch(function(err){
+      if (err && err.name === "NotAllowedError") warn("没有选画面，或者浏览器拒绝了共享。再点一次「选择画面…」就行。如果是直接双击打开的文件，权限被拦了，可以在文件夹里运行 python3 -m http.server 再用 localhost 打开。");
+      else warn("拿不到画面：" + (err && err.name ? err.name : "未知错误"));
+    });
+  }
+  function srcInfo(){
+    var tr = S.disp && S.disp.getVideoTracks()[0];
+    if (!tr) return;
+    var st = tr.getSettings ? tr.getSettings() : {};
+    var kind = { monitor:"整个屏幕", window:"应用窗口", browser:"浏览器标签页" }[st.displaySurface] || "画面";
+    var hasSys = S.disp.getAudioTracks().length > 0;
+    var t = "正在共享：" + kind + (tr.label ? "（" + tr.label + "）" : "") + "。";
+    if ((S.audio === "sys" || S.audio === "both") && !hasSys) t += " 注意：没有拿到系统声音，可能是弹窗里没勾「共享音频」，或者这种画面不支持共享音频（Mac 上只有标签页能带声音）。";
+    $("srcInfo").textContent = t;
+  }
+  function setSteps(){
+    var on = !!S.disp;
+    ["st2","st3","st4","st5"].forEach(function(id){ $(id).classList.toggle("dim", !on); });
+    $("st1").classList.remove("dim");
+  }
+
+  /* ---------- 2. 框选 ---------- */
+  function vdim(){ return { w:pv.videoWidth || 1920, h:pv.videoHeight || 1080 }; }
+  function contentRect(){
+    var r = stage.getBoundingClientRect(), d = vdim();
+    var s = Math.min(r.width/d.w, r.height/d.h), w = d.w*s, h = d.h*s;
+    return { left:(r.width - w)/2, top:(r.height - h)/2, width:w, height:h, sr:r };
+  }
+  function layoutOv(){
+    if (!S.disp) return;
+    var c = contentRect(), sel = S.sel;
+    var x = c.left + sel.x*c.width, y = c.top + sel.y*c.height, w = sel.w*c.width, h = sel.h*c.height;
+    var W = c.sr.width, H = c.sr.height;
+    function put(el, l, t, ww, hh){ el.style.left = l + "px"; el.style.top = t + "px"; el.style.width = Math.max(0,ww) + "px"; el.style.height = Math.max(0,hh) + "px"; }
+    put($("mT"), 0, 0, W, y);
+    put($("mB"), 0, y + h, W, H - y - h);
+    put($("mL"), 0, y, x, h);
+    put($("mR"), x + w, y, W - x - w, h);
+    put(box, x, y, w, h);
+    var pts = { nw:[x,y], n:[x+w/2,y], ne:[x+w,y], e:[x+w,y+h/2], se:[x+w,y+h], s:[x+w/2,y+h], sw:[x,y+h], w:[x,y+h/2] };
+    ov.querySelectorAll(".h").forEach(function(el){ var p = pts[el.dataset.h]; el.style.left = p[0] + "px"; el.style.top = p[1] + "px"; });
+    var px = selPx();
+    lbl.textContent = px.w + " × " + px.h;
+    lbl.style.left = x + "px"; lbl.style.top = Math.max(y, 22) + "px";
+  }
+  function selPx(){
+    var d = vdim(), s = S.sel;
+    return { x:even(s.x*d.w), y:even(s.y*d.h), w:Math.max(2, even(s.w*d.w)), h:Math.max(2, even(s.h*d.h)) };
+  }
+  function outSize(){
+    var p = selPx(), w = p.w, h = p.h;
+    if (S.res){
+      var capS = S.res, capL = S.res === 1080 ? 1920 : 1280;
+      var k = Math.min(1, capL/Math.max(w,h), capS/Math.min(w,h));
+      w *= k; h *= k;
+    }
+    return { w:Math.max(2, even(w)), h:Math.max(2, even(h)) };
+  }
+  /* 比例换算：画面坐标是 0~1 的比例，宽高比要按真实像素算 */
+  function nr(){ var d = vdim(); return S.ratio * d.h / d.w; }
+  function applyRatio(){
+    if (!S.ratio || !S.disp){ layoutOv(); refreshRegion(); return; }
+    var s = S.sel, cx = s.x + s.w/2, cy = s.y + s.h/2, r = nr();
+    var w = s.w, h = w / r;
+    if (h > s.h){ h = s.h; w = h * r; }
+    if (w > 1){ w = 1; h = w / r; }
+    if (h > 1){ h = 1; w = h * r; }
+    S.sel = { x:clamp(cx - w/2, 0, 1 - w), y:clamp(cy - h/2, 0, 1 - h), w:w, h:h };
+    layoutOv(); refreshRegion();
+  }
+  $("btnFull").onclick = function(){
+    if (S.recording) return;
+    S.ratio = 0; $("segRatio").querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.v === "0"); });
+    S.sel = { x:0, y:0, w:1, h:1 }; persist(); layoutOv(); refreshRegion();
+  };
+  var drag = null;
+  function normPt(e){
+    var c = contentRect();
+    return { x:clamp((e.clientX - c.sr.left - c.left)/c.width, 0, 1), y:clamp((e.clientY - c.sr.top - c.top)/c.height, 0, 1) };
+  }
+  function rectFrom(ax, ay, px, py, lockX, lockY){
+    /* ax,ay 是固定不动的那个角；lockX/lockY 表示这一轴不跟着鼠标变（拖边时用） */
+    var dxs = px >= ax ? 1 : -1, dys = py >= ay ? 1 : -1;
+    var w = Math.abs(px - ax), h = Math.abs(py - ay);
+    if (lockX){ w = drag.s0.w; dxs = 1; ax = drag.s0.x; }
+    if (lockY){ h = drag.s0.h; dys = 1; ay = drag.s0.y; }
+    if (S.ratio){
+      var r = nr();
+      if (lockX) w = h * r; else if (lockY) h = w / r;
+      else if (w / h > r) w = h * r; else h = w / r;
+      var maxW = dxs > 0 ? 1 - ax : ax, maxH = dys > 0 ? 1 - ay : ay;
+      if (lockX){ ax = clamp(drag.s0.x + drag.s0.w/2 - w/2, 0, 1 - Math.min(w,1)); maxW = 1 - ax; }
+      if (lockY){ ay = clamp(drag.s0.y + drag.s0.h/2 - h/2, 0, 1 - Math.min(h,1)); maxH = 1 - ay; }
+      if (w > maxW){ w = maxW; h = w / r; }
+      if (h > maxH){ h = maxH; w = h * r; }
+    }
+    var x = dxs > 0 ? ax : ax - w, y = dys > 0 ? ay : ay - h;
+    return { x:x, y:y, w:w, h:h };
+  }
+  ov.addEventListener("pointerdown", function(e){
+    if (!S.disp || S.recording) return;
+    e.preventDefault();
+    try { ov.setPointerCapture(e.pointerId); } catch(err){}
+    var p = normPt(e), s = S.sel, hd = e.target.dataset && e.target.dataset.h;
+    if (hd){
+      var ax = hd.indexOf("w") > -1 ? s.x + s.w : s.x, ay = hd.indexOf("n") > -1 ? s.y + s.h : s.y;
+      drag = { mode:"resize", ax:ax, ay:ay, lockX:(hd === "n" || hd === "s"), lockY:(hd === "e" || hd === "w"), s0:{ x:s.x, y:s.y, w:s.w, h:s.h } };
+    } else if (e.target === box && !(s.w > .995 && s.h > .995)){
+      drag = { mode:"move", dx:p.x - s.x, dy:p.y - s.y, s0:{ x:s.x, y:s.y, w:s.w, h:s.h } };
+    } else {
+      drag = { mode:"new", ax:p.x, ay:p.y, s0:{ x:s.x, y:s.y, w:s.w, h:s.h } };
+    }
+  });
+  ov.addEventListener("pointermove", function(e){
+    if (!drag) return;
+    var p = normPt(e), s;
+    if (drag.mode === "move"){
+      s = drag.s0;
+      S.sel = { x:clamp(p.x - drag.dx, 0, 1 - s.w), y:clamp(p.y - drag.dy, 0, 1 - s.h), w:s.w, h:s.h };
+    } else {
+      S.sel = rectFrom(drag.ax, drag.ay, p.x, p.y, drag.lockX, drag.lockY);
+    }
+    layoutOv(); refreshRegion();
+  });
+  function endSel(){
+    if (!drag) return;
+    var d = vdim(), s = S.sel;
+    if (s.w*d.w < 48 || s.h*d.h < 48){ S.sel = drag.s0; }
+    drag = null; layoutOv(); refreshRegion();
+  }
+  ov.addEventListener("pointerup", endSel);
+  ov.addEventListener("pointercancel", endSel);
+  window.addEventListener("resize", layoutOv);
+
+  function refreshRegion(){
+    if (!S.disp){ return; }
+    var p = selPx(), o = outSize(), d = vdim();
+    var full = p.w >= d.w - 2 && p.h >= d.h - 2;
+    $("regionInfo").innerHTML = (full ? "整个画面 " : "框选 ") + p.w + "×" + p.h +
+      (o.w !== p.w ? " → 输出 " + o.w + "×" + o.h : "") +
+      "<small>画面原始尺寸 " + d.w + "×" + d.h + "。拖框内部移动，拖边角调整大小，在框外拖动重新框选。</small>";
+    refreshEst();
+  }
+
+  /* ---------- 3. 画质 ---------- */
+  var BPP = { hi:.1, std:.06, lo:.035 };
+  function bitrate(){
+    var o = outSize();
+    var f = Math.min(S.fps, 30) + Math.max(0, S.fps - 30)*.5;
+    return Math.round(clamp(o.w*o.h*f*BPP[S.q], 400000, 16000000));
+  }
+  function audioOn(){ return S.audio !== "none"; }
+  function refreshEst(){
+    if (!S.disp){ $("estInfo").textContent = "选好画面后显示预计大小"; return; }
+    var o = outSize(), br = bitrate() + (audioOn() ? 128000 : 0);
+    $("estInfo").innerHTML = o.w + "×" + o.h + " · " + S.fps + " 帧 · " + (br/1e6).toFixed(1) + " Mbps" +
+      "<small>最多约 " + Math.round(br*60/8/1048576) + " MB / 分钟；画面不动时会小很多。</small>";
+    layoutOv();
+  }
+
+  /* ---------- 4. 保存位置 ---------- */
+  var FS_OK = !!(window.showDirectoryPicker && window.indexedDB);
+  function idb(){ return new Promise(function(res, rej){ var r = indexedDB.open("mmm-screenrec", 1); r.onupgradeneeded = function(){ r.result.createObjectStore("kv"); }; r.onsuccess = function(){ res(r.result); }; r.onerror = rej; }); }
+  function idbPut(k, v){ return idb().then(function(db){ return new Promise(function(res){ var tx = db.transaction("kv","readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = res; }); }); }
+  function idbGet(k){ return idb().then(function(db){ return new Promise(function(res){ var q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = function(){ res(q.result); }; q.onerror = function(){ res(null); }; }); }); }
+  function defaultName(){
+    var d = new Date();
+    return "录屏 " + d.getFullYear() + "-" + two(d.getMonth()+1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + "." + two(d.getMinutes());
+  }
+  function setAutoName(){ S.autoName = defaultName(); $("fname").value = S.autoName; }
+  setAutoName();
+  function extNow(){ return S.fmt === "mp4" && pickMime().indexOf("mp4") > -1 ? "mp4" : "webm"; }
+  function cleanName(){
+    var n = ($("fname").value || "").trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/\.(mp4|webm)$/i, "");
+    return n || defaultName();
+  }
+  function refreshSave(){
+    $("fext").textContent = "." + extNow();
+    var el = $("saveInfo");
+    if (!FS_OK){
+      $("btnDir").disabled = true;
+      el.innerHTML = cleanName() + "." + extNow() + "<small>这个浏览器不能指定文件夹，录完会下载到浏览器的默认下载位置（Chrome / Edge 可以指定）。</small>";
+      return;
+    }
+    el.innerHTML = S.dir
+      ? (S.dir.name + " / " + cleanName() + "." + extNow() + "<small>边录边直接写进这个文件夹，同名时自动加 -2、-3，不会覆盖。</small>")
+      : (cleanName() + "." + extNow() + "<small>还没选文件夹。不选的话，录完会下载到浏览器的默认下载位置。</small>");
+  }
+  $("fname").addEventListener("input", refreshSave);
+  $("btnDir").onclick = function(){
+    if (!FS_OK || S.recording) return;
+    window.showDirectoryPicker({ id:"mmm-screenrec", mode:"readwrite", startIn:"videos" }).then(function(h){
+      S.dir = h; idbPut("dir", h); refreshSave();
+    }).catch(function(){});
+  };
+  if (FS_OK){ idbGet("dir").then(function(h){ if (h){ S.dir = h; refreshSave(); } }).catch(function(){}); }
+  refreshSave();
+  function ensurePerm(h){
+    if (!h || !h.queryPermission) return Promise.resolve(false);
+    return h.queryPermission({ mode:"readwrite" }).then(function(p){
+      if (p === "granted") return true;
+      return h.requestPermission({ mode:"readwrite" }).then(function(q){ return q === "granted"; });
+    }).catch(function(){ return false; });
+  }
+  async function uniqueHandle(dir, base, ext){
+    for (var i = 1; i < 500; i++){
+      var nm = base + (i > 1 ? "-" + i : "") + "." + ext;
+      try { await dir.getFileHandle(nm); } catch(e){ return dir.getFileHandle(nm, { create:true }); }
+    }
+    return dir.getFileHandle(base + "-" + Date.now() + "." + ext, { create:true });
+  }
+
+  /* ---------- 录制管线 ----------
+     优先用 MediaStreamTrackProcessor 逐帧裁剪缩放：不依赖 requestAnimationFrame，
+     页面在后台（你切去别的软件）也照常出帧。不支持的浏览器退回普通画布 + Worker 节拍。 */
+  var TICKERS = [];
+  (function(){
+    try {
+      var wk = new Worker(URL.createObjectURL(new Blob(["setInterval(function(){postMessage(0)},33)"], { type:"text/javascript" })));
+      wk.onmessage = function(){ if (document.hidden) TICKERS.slice().forEach(function(f){ try{ f(); }catch(e){} }); };
+    } catch(e){}
+  })();
+  function buildVideoTrack(sel, ow, oh){
+    var src = S.disp.getVideoTracks()[0].clone();
+    S.cleanup.push(function(){ src.stop(); });
+    function fitDraw(g, img, fw, fh){
+      var sx = sel.x*fw, sy = sel.y*fh, sw = Math.max(2, sel.w*fw), sh = Math.max(2, sel.h*fh);
+      var k = Math.min(ow/sw, oh/sh), dw = sw*k, dh = sh*k;
+      if (Math.abs(dw - ow) > 1 || Math.abs(dh - oh) > 1){ g.fillStyle = "#000"; g.fillRect(0, 0, ow, oh); }
+      g.drawImage(img, sx, sy, sw, sh, (ow - dw)/2, (oh - dh)/2, dw, dh);
+    }
+    if (window.MediaStreamTrackProcessor && window.MediaStreamTrackGenerator && window.OffscreenCanvas && window.VideoFrame){
+      try {
+        var proc = new MediaStreamTrackProcessor({ track:src });
+        var gen = new MediaStreamTrackGenerator({ kind:"video" });
+        var oc = new OffscreenCanvas(ow, oh), ox = oc.getContext("2d", { alpha:false });
+        ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = "high";
+        var ac = new AbortController();
+        proc.readable.pipeThrough(new TransformStream({
+          transform:function(f, ctl){
+            try {
+              fitDraw(ox, f, f.displayWidth, f.displayHeight);
+              var out = new VideoFrame(oc, { timestamp:f.timestamp });
+              f.close(); ctl.enqueue(out);
+            } catch(err){ try{ f.close(); }catch(e2){} }
+          }
+        }), { signal:ac.signal }).pipeTo(gen.writable, { signal:ac.signal }).catch(function(){});
+        S.cleanup.push(function(){ try{ ac.abort(); }catch(e){} try{ gen.stop(); }catch(e){} });
+        return gen;
+      } catch(e){}
+    }
+    var c = document.createElement("canvas"); c.width = ow; c.height = oh;
+    var g = c.getContext("2d", { alpha:false });
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    var live = true;
+    function draw(){ if (live && pv.videoWidth) fitDraw(g, pv, pv.videoWidth, pv.videoHeight); }
+    function raf(){ if (!live) return; if (!document.hidden) draw(); requestAnimationFrame(raf); }
+    TICKERS.push(draw); requestAnimationFrame(raf);
+    var cs = c.captureStream(S.fps);
+    S.cleanup.push(function(){ live = false; var i = TICKERS.indexOf(draw); if (i > -1) TICKERS.splice(i, 1); cs.getTracks().forEach(function(t){ t.stop(); }); });
+    return cs.getVideoTracks()[0];
+  }
+  function buildAudioTrack(){
+    var tracks = [];
+    if ((S.audio === "sys" || S.audio === "both") && S.disp.getAudioTracks().length) tracks.push(S.disp.getAudioTracks()[0]);
+    if ((S.audio === "mic" || S.audio === "both") && S.mic && S.mic.getAudioTracks().length) tracks.push(S.mic.getAudioTracks()[0]);
+    if (!tracks.length) return null;
+    if (tracks.length === 1) return tracks[0].clone();
+    var c = new (window.AudioContext || window.webkitAudioContext)(), dest = c.createMediaStreamDestination();
+    tracks.forEach(function(t){ c.createMediaStreamSource(new MediaStream([t])).connect(dest); });
+    S.cleanup.push(function(){ try{ c.close(); }catch(e){} });
+    return dest.stream.getAudioTracks()[0];
+  }
+  function sup(list){ for (var i = 0; i < list.length; i++){ if (window.MediaRecorder && MediaRecorder.isTypeSupported(list[i])) return list[i]; } return ""; }
+  function pickMime(){ return S.fmt === "mp4" ? (sup(MP4) || sup(WEBM)) : (sup(WEBM) || sup(MP4)); }
+
+  /* ---------- 5. 录制 ---------- */
+  var btnRec = $("btnRec"), btnPause = $("btnPause");
+  var CD = { on:false, n:0, timer:0 };
+  btnRec.onclick = function(){ if (S.recording) stopRec(); else arm(); };
+  btnPause.onclick = function(){ togglePause(); };
+  async function arm(){
+    if (CD.on){ cancelCd(); return; }
+    if (!S.disp) return;
+    warn("");
+    if ($("optPip").checked) openPip();
+    /* 文件夹权限和麦克风都要在这次点击里拿，倒计时结束再要就晚了 */
+    var dirOk = false;
+    if (S.dir) dirOk = await ensurePerm(S.dir);
+    if (S.dir && !dirOk) warn("没拿到文件夹的写入权限，这次录完会改成下载到默认位置。");
+    if ((S.audio === "mic" || S.audio === "both") && !(S.mic && S.mic.active)){
+      try { S.mic = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } }); }
+      catch(e){ warn("拿不到麦克风，这次只录画面" + (S.audio === "both" ? "和系统声音" : "") + "。"); }
+    }
+    S.dirOk = dirOk;
+    if (!$("optCd").checked){ startRec(); return; }
+    CD.on = true; CD.n = 3; showCd();
+    CD.timer = setInterval(function(){ CD.n -= 1; if (CD.n <= 0){ cancelCd(true); startRec(); } else showCd(); }, 1000);
+  }
+  function showCd(){ $("cd").innerHTML = "<b>" + CD.n + "</b>"; $("cd").classList.add("on"); $("osdWord").textContent = String(CD.n); btnRec.innerHTML = '<span class="en">CANCEL</span>取消倒计时'; updatePip(); }
+  function cancelCd(silent){
+    clearInterval(CD.timer); CD.on = false; $("cd").classList.remove("on"); $("cd").innerHTML = "";
+    if (!silent){ $("osdWord").textContent = "STBY"; btnRec.innerHTML = '<span class="en">REC</span>开始录制'; }
+    updatePip();
+  }
+  async function startRec(){
+    if (!S.disp || S.recording) return;
+    var sel = { x:S.sel.x, y:S.sel.y, w:S.sel.w, h:S.sel.h }, o = outSize();
+    S.cleanup = [];
+    var vt = buildVideoTrack(sel, o.w, o.h);
+    var stream = new MediaStream([vt]);
+    var at = buildAudioTrack();
+    if (at){ stream.addTrack(at); S.cleanup.push(function(){ at.stop(); }); }
+    var mime = pickMime();
+    if (S.fmt === "mp4" && mime.indexOf("mp4") < 0) warn("这个浏览器录不了 MP4，这次存成 WebM（画质一样）。想要 MP4 请用新版 Chrome / Edge。");
+    var ext = mime.indexOf("mp4") > -1 ? "mp4" : "webm";
+    var base = cleanName();
+    S.writable = null; S.fileHandle = null; S.chunks = []; S.bytes = 0; S.chain = Promise.resolve();
+    if (S.dir && S.dirOk){
+      try {
+        S.fileHandle = await uniqueHandle(S.dir, base, ext);
+        S.writable = await S.fileHandle.createWritable();
+      } catch(e){ S.writable = null; S.fileHandle = null; warn("没法在选的文件夹里新建文件，这次录完改成下载。"); }
+    }
+    S.fileName = S.fileHandle ? S.fileHandle.name : (base + "." + ext);
+    try {
+      S.rec = new MediaRecorder(stream, { mimeType:mime || undefined, videoBitsPerSecond:bitrate(), audioBitsPerSecond:128000 });
+    } catch(e){
+      warn("这个浏览器不支持录制。请用新版 Chrome 或 Edge。");
+      S.cleanup.forEach(function(f){ try{ f(); }catch(err){} });
+      return;
+    }
+    S.rec.ondataavailable = function(e){
+      if (!e.data || !e.data.size) return;
+      S.bytes += e.data.size;
+      if (S.writable){ var blob = e.data; S.chain = S.chain.then(function(){ return S.writable.write(blob); }).catch(function(err){ S.writeErr = err; }); }
+      else S.chunks.push(e.data);
+    };
+    var meta = { name:S.fileName, w:o.w, h:o.h, mime:mime };
+    S.rec.onstop = function(){ finish(meta); };
+    S.rec.start(1000);
+    S.recording = true; S.paused = false; S.t0 = Date.now(); S.acc = 0; S.writeErr = null;
+    btnRec.innerHTML = '<span class="en">STOP</span>结束并保存';
+    btnRec.classList.add("armed");
+    btnPause.disabled = false;
+    ov.classList.add("locked");
+    $("osd").classList.add("rec"); $("osdWord").textContent = "REC";
+    S.tick = setInterval(readout, 250);
+    readout(); updatePip();
+  }
+  function elapsed(){ return S.recording ? S.acc + (S.paused ? 0 : Date.now() - S.t0) : 0; }
+  function readout(){
+    $("tm").textContent = fmt(elapsed());
+    $("sz").textContent = mb(S.bytes);
+    updatePip();
+  }
+  function togglePause(){
+    if (!S.recording || !S.rec) return;
+    if (S.paused){
+      S.rec.resume(); S.paused = false; S.t0 = Date.now();
+      $("osd").classList.add("rec"); $("osdWord").textContent = "REC";
+      btnPause.innerHTML = '<span class="en">PAUSE</span>暂停';
+    } else {
+      S.rec.pause(); S.paused = true; S.acc += Date.now() - S.t0;
+      $("osd").classList.remove("rec"); $("osdWord").textContent = "PAUSE";
+      btnPause.innerHTML = '<span class="en">RESUME</span>继续';
+    }
+    updatePip();
+  }
+  function stopRec(){
+    if (!S.recording || !S.rec) return;
+    if (!S.paused) S.acc += Date.now() - S.t0;
+    S.dur = S.acc;
+    S.recording = false; S.paused = false;
+    clearInterval(S.tick);
+    try { S.rec.stop(); } catch(e){}
+    btnRec.innerHTML = '<span class="en">REC</span>开始录制';
+    btnRec.classList.remove("armed");
+    btnPause.disabled = true; btnPause.innerHTML = '<span class="en">PAUSE</span>暂停';
+    ov.classList.remove("locked");
+    $("osd").classList.remove("rec"); $("osdWord").textContent = "SAVING";
+    updatePip();
+  }
+  async function finish(meta){
+    S.cleanup.forEach(function(f){ try{ f(); }catch(e){} }); S.cleanup = [];
+    var item = { name:meta.name, dur:S.dur, bytes:S.bytes, w:meta.w, h:meta.h, where:"", url:null, handle:null };
+    if (S.writable){
+      try { await S.chain; await S.writable.close(); item.where = S.dir.name; item.handle = S.fileHandle; }
+      catch(e){ warn("写入文件时出了问题：" + (e && e.message ? e.message : e)); }
+      if (S.writeErr) warn("有一部分数据没写进文件：" + (S.writeErr.message || S.writeErr));
+    } else {
+      var blob = new Blob(S.chunks, { type:(S.chunks[0] && S.chunks[0].type) || meta.mime || "video/webm" });
+      item.url = URL.createObjectURL(blob); item.bytes = blob.size;
+      var a = document.createElement("a"); a.href = item.url; a.download = meta.name;
+      document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); }, 1000);
+      item.where = "默认下载位置";
+    }
+    S.writable = null; S.chunks = [];
+    S.done.unshift(item);
+    renderDone();
+    $("osdWord").textContent = "STBY";
+    $("tm").textContent = "0:00:00";
+    if ($("fname").value === S.autoName) setAutoName();
+    refreshSave(); updatePip();
+  }
+  function renderDone(){
+    var host = $("doneList"); host.innerHTML = "";
+    S.done.forEach(function(it){
+      var el = document.createElement("div"); el.className = "done";
+      var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = "✓ " + it.name;
+      var mt = document.createElement("div"); mt.className = "mt";
+      mt.textContent = fmt(it.dur) + " · " + it.w + "×" + it.h + " · " + mb(it.bytes) + " · " + it.where;
+      var bt = document.createElement("div"); bt.className = "bt";
+      var play = document.createElement("button"); play.className = "key"; play.textContent = "预览";
+      var vbox = null;
+      play.onclick = async function(){
+        if (vbox){ vbox.remove(); vbox = null; return; }
+        var url = it.url;
+        if (!url && it.handle){ try { url = URL.createObjectURL(await it.handle.getFile()); it.url = url; } catch(e){} }
+        if (!url) return;
+        vbox = document.createElement("video"); vbox.src = url; vbox.controls = true; vbox.playsInline = true;
+        el.appendChild(vbox); vbox.play().catch(function(){});
+      };
+      bt.appendChild(play);
+      el.appendChild(nm); el.appendChild(mt); el.appendChild(bt);
+      host.appendChild(el);
+    });
+  }
+
+  /* ---------- 悬浮控制条 ---------- */
+  var PIP = { win:null, els:null, last:0 };
+  function openPip(){
+    if (PIP.win) return;
+    var dpp = window.documentPictureInPicture;
+    if (!dpp || !dpp.requestWindow) return;
+    dpp.requestWindow({ width:300, height:120 }).then(function(w){
+      PIP.win = w;
+      var d = w.document, st = d.createElement("style");
+      st.textContent = "*{box-sizing:border-box}html,body{margin:0;height:100%}" +
+        "body{background:#0F120D;color:#E4EDD8;font:13px/1.4 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;display:flex;flex-direction:column;gap:8px;padding:10px;user-select:none}" +
+        ".top{display:flex;align-items:center;gap:9px;font-family:ui-monospace,Menlo,monospace;font-size:15px}.top b{letter-spacing:.08em}.top .s{margin-left:auto;color:#8FA07F;font-size:12px}" +
+        ".dot{width:10px;height:10px;border-radius:50%;background:#4A5244}.dot.on{background:#D8342A;box-shadow:0 0 8px #D8342A;animation:bl 1s steps(2) infinite}@keyframes bl{50%{opacity:.25}}" +
+        ".row{display:flex;gap:6px}button{flex:1;padding:8px 4px;border:1px solid #39412F;border-radius:6px;background:#1C211A;color:#E4EDD8;font:inherit;cursor:pointer}" +
+        "button:hover:not(:disabled){background:#283022}button:disabled{opacity:.35;cursor:default}button.rec{background:#D8342A;border-color:#A8261E;color:#fff;font-weight:700}button.rec.stop{background:#E4EDD8;color:#0F120D;border-color:#E4EDD8}";
+      d.head.appendChild(st);
+      d.title = "MMM 录屏";
+      d.body.innerHTML = '<div class="top"><span class="dot" id="d"></span><b id="w">STBY</b><span id="t">0:00:00</span><span class="s" id="s"></span></div>' +
+        '<div class="row"><button class="rec" id="r"></button><button id="p"></button></div>';
+      var g = function(id){ return d.getElementById(id); };
+      PIP.els = { d:g("d"), w:g("w"), t:g("t"), s:g("s"), r:g("r"), p:g("p") };
+      PIP.els.r.onclick = function(){ if (S.recording) stopRec(); else arm(); };
+      PIP.els.p.onclick = togglePause;
+      d.addEventListener("keydown", function(e){
+        if (e.code === "Space"){ e.preventDefault(); PIP.els.r.click(); }
+        else if (e.key === "p" || e.key === "P") togglePause();
+      });
+      w.addEventListener("pagehide", function(){ PIP.win = null; PIP.els = null; });
+      updatePip();
+    }).catch(function(){});
+  }
+  function updatePip(){
+    if (!PIP.els) return;
+    PIP.last = Date.now();
+    var e = PIP.els;
+    e.w.textContent = CD.on ? "准备" : (S.recording ? (S.paused ? "PAUSE" : "REC") : "STBY");
+    e.d.className = "dot" + (S.recording && !S.paused ? " on" : "");
+    e.t.textContent = CD.on ? (CD.n + "…") : fmt(elapsed());
+    e.s.textContent = S.recording ? mb(S.bytes) : "";
+    e.r.textContent = S.recording ? "■ 结束并保存" : (CD.on ? "取消" : "● 开始录制");
+    e.r.className = "rec" + (S.recording ? " stop" : "");
+    e.r.disabled = !S.disp;
+    e.p.textContent = S.paused ? "▶ 继续" : "❚❚ 暂停";
+    e.p.disabled = !S.recording;
+  }
+  TICKERS.push(function(){ if (PIP.els && Date.now() - PIP.last > 300) readout(); });
+
+  document.addEventListener("keydown", function(e){
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.code === "Space"){ e.preventDefault(); if (!btnRec.disabled) btnRec.click(); }
+    else if ((e.key === "p" || e.key === "P") && S.recording) togglePause();
+    else if (e.key === "Escape" && CD.on) cancelCd();
+  });
+  window.addEventListener("beforeunload", function(e){ if (S.recording){ e.preventDefault(); e.returnValue = ""; } });
+  setSteps(); refreshEst();
+})();
+</script>
+</body>
+</html>
